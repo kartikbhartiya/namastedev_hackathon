@@ -157,7 +157,7 @@ Help the student find and fix bugs in their code:
 
 export function AITutor() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isGuest } = useAuth();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -198,7 +198,7 @@ export function AITutor() {
   // Load sessions from Supabase if authenticated, else localStorage
   useEffect(() => {
     async function loadSessions() {
-      if (user?.id) {
+      if (user?.id && !isGuest) {
         try {
           const remoteSessions = await db.aiSessions.getAll(user.id);
           if (remoteSessions && remoteSessions.length > 0) {
@@ -300,7 +300,7 @@ export function AITutor() {
       createdAt: new Date().toISOString(),
     };
 
-    if (user?.id) {
+    if (user?.id && !isGuest) {
       try {
         const created = await db.aiSessions.create(user.id, newSession.title, activeMode);
         if (created?.id) {
@@ -322,7 +322,7 @@ export function AITutor() {
 
   const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (user?.id) {
+    if (user?.id && !isGuest) {
       try {
         await db.aiSessions.delete(id);
       } catch (err) {
@@ -508,7 +508,7 @@ export function AITutor() {
     setAttachedFiles([]);
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
-    if (user?.id) {
+    if (user?.id && !isGuest) {
       db.aiMessages.send(activeSessionId, "user", fullPromptText).catch(console.error);
     }
 
@@ -675,7 +675,7 @@ export function AITutor() {
         setActiveFeatureMsgId(assistantMsg.id);
       }
 
-      if (user?.id && activeSessionId) {
+      if (user?.id && !isGuest && activeSessionId) {
         db.aiMessages.send(activeSessionId, "assistant", assistantMsg.content, assistantMsg.metadata).catch(console.error);
         if (newTitle) db.aiSessions.update(activeSessionId, { title: newTitle }).catch(console.error);
       }

@@ -33,12 +33,33 @@ const MOCK_LEADERBOARD: LeaderboardEntry[] = [
 
 export default function LeaderboardPage() {
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, isGuest } = useAuth();
   const [board, setBoard] = useState<LeaderboardEntry[]>(MOCK_LEADERBOARD);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchLeaderboard() {
+      if (isGuest || !user?.id) {
+        if (profile) {
+          const guestEntry: LeaderboardEntry = {
+            id: profile.id,
+            name: profile.name || "Guest Scholar",
+            course: (profile.course || "BTECH").toUpperCase(),
+            xp: profile.xp || 0,
+            streak: profile.study_streak || 0,
+            badgesCount: profile.earned_badge_ids?.length || 0,
+            rank: 0,
+            isCurrentUser: true,
+          };
+          const combined = [...MOCK_LEADERBOARD, guestEntry]
+            .sort((a, b) => b.xp - a.xp)
+            .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+          setBoard(combined);
+        }
+        setLoading(false);
+        return;
+      }
+
       try {
         const { data, error } = await supabase
           .from("profiles")
@@ -67,7 +88,7 @@ export default function LeaderboardPage() {
     }
 
     fetchLeaderboard();
-  }, [user?.id]);
+  }, [user?.id, isGuest, profile]);
 
   const top3 = board.slice(0, 3);
   const rest = board.slice(3);

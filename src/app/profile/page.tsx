@@ -8,7 +8,7 @@ import { Loader2, User, Key, LogOut, Award, Save, RefreshCw, Check, Sparkles, Bo
 import { EclixLogo } from "@/components/EclixLogo";
 
 export default function ProfileSettingsPage() {
-  const { user, profile, updateProfile, logout, loading } = useAuth();
+  const { user, profile, updateProfile, logout, loading, isGuest, skipSignIn } = useAuth();
   const router = useRouter();
 
   const [name, setName] = useState("");
@@ -23,9 +23,9 @@ export default function ProfileSettingsPage() {
 
   useEffect(() => {
     if (!loading && !user) {
-      router.replace("/auth");
+      skipSignIn({ silent: true });
     }
-  }, [user, loading, router]);
+  }, [user, loading, skipSignIn]);
 
   useEffect(() => {
     if (profile) {
@@ -107,13 +107,23 @@ export default function ProfileSettingsPage() {
           </div>
         </div>
 
-        {!user ? (
-          <button
-            onClick={() => router.push("/auth")}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
-          >
-            Sign In / Register
-          </button>
+        {!user || isGuest ? (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => router.push("/auth")}
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-white font-semibold text-sm hover:bg-primary/90 transition-all shadow-lg shadow-primary/20"
+            >
+              Sign In / Sync Account
+            </button>
+            {isGuest && (
+              <button
+                onClick={handleLogout}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/5 text-neutral-300 border border-white/10 text-xs font-semibold hover:bg-white/10 transition-all"
+              >
+                <LogOut className="h-3.5 w-3.5" /> Exit Guest
+              </button>
+            )}
+          </div>
         ) : (
           <button
             onClick={handleLogout}

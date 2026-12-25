@@ -69,8 +69,11 @@ interface QuizzesProps {
   initialTopic?: string | null;
 }
 
+const LOCAL_QUIZZES_KEY = "orbit_local_quizzes";
+const LOCAL_ATTEMPTS_KEY = "orbit_local_quiz_attempts";
+
 export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
-  const { user, profile } = useAuth();
+  const { user, profile, isGuest, updateProfile } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -107,7 +110,22 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
 
   // Fetch Data Helper
   const fetchData = async () => {
-    if (!user) return;
+    const readLocalList = <T,>(key: string): T[] => {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    };
+
+    if (!user || isGuest) {
+      setQuizzes(readLocalList<Quiz>(LOCAL_QUIZZES_KEY));
+      setAttempts(readLocalList<QuizAttempt>(LOCAL_ATTEMPTS_KEY));
+      setLoading(false);
+      return;
+    }
+
     try {
       const { data: quizzesData, error } = await supabase
         .from('quizzes')
@@ -126,6 +144,8 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
           difficulty: q.difficulty || "medium",
           mode: q.mode || "practice"
         })));
+      } else {
+        setQuizzes(readLocalList<Quiz>(LOCAL_QUIZZES_KEY));
       }
 
       const { data: attemptsData } = await supabase
@@ -145,9 +165,13 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
           timeTaken: a.time_taken,
           completedAt: a.completed_at
         })));
+      } else {
+        setAttempts(readLocalList<QuizAttempt>(LOCAL_ATTEMPTS_KEY));
       }
     } catch (e) {
       console.error(e);
+      setQuizzes(readLocalList<Quiz>(LOCAL_QUIZZES_KEY));
+      setAttempts(readLocalList<QuizAttempt>(LOCAL_ATTEMPTS_KEY));
     } finally {
       setLoading(false);
     }
@@ -155,7 +179,7 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
 
   useEffect(() => {
     fetchData();
-  }, [user]);
+  }, [user, isGuest]);
 
   useEffect(() => {
     if (searchParams.get('action') === 'generate') {
@@ -195,7 +219,6 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
   }, [attempts]);
 
   const generateAIQuiz = async () => {
-    if (!user) return;
     if (aiSourceType === "topic" && !aiTopic.trim()) return;
     if (aiSourceType === "source" && !aiSourceText.trim()) return;
 
@@ -244,7 +267,23 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
         created_at: new Date().toISOString()
       };
 
-      await supabase.from('quizzes').insert(quizData);
+      if (!user || isGuest) {
+        const localQuiz: Quiz = {
+          id: quizData.id,
+          title: quizData.title,
+          description: quizData.description,
+          questions: quizData.questions,
+          createdAt: quizData.created_at,
+          playlistId: "generated",
+          timeLimitMinutes: quizData.timeLimitMinutes,
+          difficulty: quizData.difficulty,
+          mode: quizData.mode,
+        };
+        const existing = JSON.parse(localStorage.getItem(LOCAL_QUIZZES_KEY) || "[]");
+        localStorage.setItem(LOCAL_QUIZZES_KEY, JSON.stringify([localQuiz, ...existing]));
+      } else {
+        await supabase.from('quizzes').insert(quizData);
+      }
       toast.success(`Generated ${quizData.questions.length} questions for "${aiSourceType === 'topic' ? aiTopic : 'Source'}"! 🎉`);
       setIsAiDialogOpen(false);
       setAiTopic("");
@@ -259,7 +298,7 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
   };
 
   const handleGenerateFollowUp = async (concept: string) => {
-    if (!user || !activeQuiz) return;
+    if (!activeQuiz) return;
     setIsGeneratingFollowUp(true);
     try {
       const studentContext = {
@@ -328,7 +367,7 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
   };
 
   const finishQuiz = async () => {
-    if (!activeQuiz || !user || !quizStartTime) return;
+    if (!activeQuiz || !quizStartTime) return;
 
     const timeTaken = Math.floor((Date.now() - quizStartTime) / 1000);
     let correctCount = 0;
@@ -343,7 +382,7 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
 
     const attempt = {
       id: "attempt-" + Math.random().toString(36).substring(2, 9),
-      user_id: user.id,
+      user_id: user?.id || "guest-local-user",
       quiz_id: activeQuiz.id,
       quiz_title: activeQuiz.title,
       score: correctCount,
@@ -353,10 +392,28 @@ export function Quizzes({ initialAction, initialTopic }: QuizzesProps = {}) {
       completed_at: new Date().toISOString()
     };
 
-    await supabase.from('quiz_attempts').insert(attempt);
+    if (!user || isGuest) {
+      const localAttempt: QuizAttempt = {
+        id: attempt.id,
+        quizId: attempt.quiz_id,
+        quizTitle: attempt.quiz_title,
+        score: attempt.score,
+        totalQuestions: attempt.total_questions,
+        percentage: attempt.percentage,
+        timeTaken: attempt.time_taken,
+        completedAt: attempt.completed_at,
+      };
+      const existingAttempts = JSON.parse(localStorage.getItem(LOCAL_ATTEMPTS_KEY) || "[]");
+      localStorage.setItem(LOCAL_ATTEMPTS_KEY, JSON.stringify([localAttempt, ...existingAttempts]));
+    } else {
+      await supabase.from('quiz_attempts').insert(attempt);
+    }
 
     const xp = correctCount * 15 + (percentage === 100 ? 50 : 0);
     setXpEarned(xp);
+    if (profile && xp > 0) {
+      updateProfile({ xp: (profile.xp || 0) + xp }).catch(() => {});
+    }
 
     const incorrectQs = activeQuiz.questions
       .map((q, i) => {

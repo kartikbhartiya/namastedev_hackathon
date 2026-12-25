@@ -443,8 +443,8 @@ export default function TutorSetup() {
     const [exam, setExam] = useState<string>("");
 
     useEffect(() => {
-        if (!user) return;
-        db.tutorProfiles.get(user.id).then((profile) => {
+        const targetId = user?.id || "guest-local-user";
+        db.tutorProfiles.get(targetId).then((profile) => {
             if (profile) {
                 setTutorName(profile.tutor_name);
                 setTone(profile.tone);
@@ -461,7 +461,6 @@ export default function TutorSetup() {
     }, [user]);
 
     const handleSave = async () => {
-        if (!user) return;
         if (!tutorName.trim()) {
             toast.error("Please give your tutor a name!");
             setStep(0);
@@ -470,6 +469,7 @@ export default function TutorSetup() {
 
         setSaving(true);
         try {
+            const targetId = user?.id || "guest-local-user";
             const profileData: Partial<TutorProfile> = {
                 tutor_name: tutorName.trim(),
                 tone,
@@ -481,7 +481,7 @@ export default function TutorSetup() {
                 education_domain: domain,
                 target_exam: exam,
             };
-            await db.tutorProfiles.upsert(user.id, profileData);
+            await db.tutorProfiles.upsert(targetId, profileData);
             toast.success(`${tutorName} is ready to teach! 🎉`);
             router.push("/ai-tutor");
         } catch (err: any) {

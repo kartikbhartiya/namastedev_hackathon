@@ -39,9 +39,10 @@ interface PillNavbarProps {
   avatarUrl?: string | null;
   avatarFallback?: string;
   isAuthenticated?: boolean;
+  isGuest?: boolean;
 }
 
-export function PillNavbar({ avatarUrl, avatarFallback, isAuthenticated }: PillNavbarProps) {
+export function PillNavbar({ avatarUrl, avatarFallback, isAuthenticated, isGuest }: PillNavbarProps) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -101,7 +102,7 @@ export function PillNavbar({ avatarUrl, avatarFallback, isAuthenticated }: PillN
         <div className="w-[1px] h-4 md:h-5 bg-white/10 shrink-0" />
 
         {/* Profile Avatar or Login */}
-        <div className="relative group shrink-0">
+        <div className="relative group shrink-0 flex items-center gap-1.5">
           {isAuthenticated ? (
             <>
               <Avatar
@@ -115,8 +116,17 @@ export function PillNavbar({ avatarUrl, avatarFallback, isAuthenticated }: PillN
               </Avatar>
               
               <span className="hidden md:block absolute bottom-[-42px] left-1/2 -translate-x-1/2 bg-neutral-950/95 border border-white/10 text-[10px] font-bold text-white px-2.5 py-1 rounded-md opacity-0 translate-y-1 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-200 whitespace-nowrap shadow-2xl tracking-wider backdrop-blur-md">
-                PROFILE
+                {isGuest ? "GUEST PROFILE" : "PROFILE"}
               </span>
+
+              {isGuest && (
+                <button
+                  onClick={() => router.push("/auth")}
+                  className="hidden sm:inline-flex h-7 md:h-8 px-3 rounded-full bg-white/10 hover:bg-white text-white hover:text-black font-semibold text-[11px] transition-colors items-center"
+                >
+                  Sign In
+                </button>
+              )}
             </>
           ) : (
             <button 

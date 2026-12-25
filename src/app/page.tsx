@@ -115,7 +115,7 @@ function EditorialCard({ item, onClick }: any) {
 
 export default function Dashboard() {
   const router = useRouter();
-  const { user, profile, loading: authLoading } = useAuth();
+  const { user, profile, isGuest, skipSignIn } = useAuth();
   
   const [logsExpanded, setLogsExpanded] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
@@ -228,14 +228,6 @@ export default function Dashboard() {
     { label: "Mock Tests", icon: Zap, href: "/quizzes", description: "Take standard adaptive test wrappers built to assess speed.", estTime: "45 mins", difficulty: "hard", badge: "NEW" },
   ];
 
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#040404]">
-        <div className="w-6 h-6 border-2 border-neutral-900 border-t-white rounded-full animate-spin" />
-      </div>
-    );
-  }
-
   const scholarName = profile?.name?.split(' ')[0] || user?.email?.split('@')[0] || "Scholar";
   const activeCourseLabel = profile?.course ? profile.course.toUpperCase() : "BTECH";
 
@@ -267,14 +259,26 @@ export default function Dashboard() {
         {/* Right User Card Panel (1/3 width) - Eye-Catching Mini Box */}
         {user ? (
           <div className="p-6 rounded-xl bg-[#0b0b0b] border border-white/5 flex flex-col justify-between gap-6">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-neutral-950 border border-white/10 flex items-center justify-center font-bold text-sm text-[#ff6c37] uppercase">
-                {scholarName[0]}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-neutral-950 border border-white/10 flex items-center justify-center font-bold text-sm text-[#ff6c37] uppercase">
+                  {scholarName[0]}
+                </div>
+                <div>
+                  <span className="text-neutral-500 text-[10px] uppercase font-bold tracking-wider block">
+                    {isGuest ? "Guest Mode" : "Logged in as"}
+                  </span>
+                  <span className="text-white text-sm font-semibold block">{scholarName}</span>
+                </div>
               </div>
-              <div>
-                <span className="text-neutral-500 text-[10px] uppercase font-bold tracking-wider block">Logged in as</span>
-                <span className="text-white text-sm font-semibold block">{scholarName}</span>
-              </div>
+              {isGuest && (
+                <button
+                  onClick={() => router.push("/auth")}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-white/5 hover:bg-white/10 text-neutral-300 hover:text-white border border-white/10 transition-colors"
+                >
+                  Sign In
+                </button>
+              )}
             </div>
 
             <div className="space-y-2 border-t border-white/5 pt-4 text-xs text-neutral-400">
@@ -293,15 +297,23 @@ export default function Dashboard() {
             <div className="space-y-2">
               <h3 className="text-white font-bold tracking-tight">Unlock Your Workspace</h3>
               <p className="text-[13px] text-neutral-400 leading-relaxed">
-                Sign in to save your syllabus progress, track your streak, and retain memory across AI sessions.
+                Jump right in with Guest Mode or sign in to sync your progress across devices.
               </p>
             </div>
-            <button
-              onClick={() => router.push("/auth")}
-              className="w-full h-10 rounded-lg bg-white hover:bg-neutral-200 text-black font-semibold text-sm transition-colors"
-            >
-              Sign In / Register
-            </button>
+            <div className="space-y-2.5">
+              <button
+                onClick={() => skipSignIn()}
+                className="w-full h-10 rounded-lg bg-[#ff6c37] hover:bg-[#ff8454] text-black font-semibold text-sm transition-colors flex items-center justify-center gap-1.5"
+              >
+                <Zap className="h-4 w-4" /> Skip Sign In (Fast Guest)
+              </button>
+              <button
+                onClick={() => router.push("/auth")}
+                className="w-full h-10 rounded-lg bg-white/5 hover:bg-white/10 text-white border border-white/10 font-semibold text-sm transition-colors"
+              >
+                Sign In / Register
+              </button>
+            </div>
           </div>
         )}
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { EclixLogo } from "@/components/EclixLogo";
 import { cn } from "@/lib/utils";
-import { Loader2, ArrowLeft, ShieldCheck, Mail, KeyRound, Sparkles } from "lucide-react";
+import { Loader2, ArrowLeft, ShieldCheck, Mail, KeyRound, Sparkles, Zap, ArrowRight } from "lucide-react";
 
 // ── Clean Input ──────────────────────────────────────────
 const CleanInput = ({
@@ -160,7 +160,7 @@ const Auth = () => {
   const [otpEmail, setOtpEmail] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  const { user, profile, sendAuthOtp, verifyOtp, resendOtp, loading: authLoading } = useAuth();
+  const { user, profile, sendAuthOtp, verifyOtp, resendOtp, skipSignIn, loading: authLoading } = useAuth();
   const router = useRouter();
 
   // Redirect if already logged in
@@ -225,7 +225,12 @@ const Auth = () => {
     }
   };
 
-  if (authLoading || !mounted) {
+  const handleSkipSignIn = () => {
+    skipSignIn();
+    router.replace("/");
+  };
+
+  if (!mounted) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#040404]">
         <Loader2 className="h-10 w-10 animate-spin text-[#ff6c37]" />
@@ -290,16 +295,25 @@ const Auth = () => {
               </button>
             </div>
 
-            {/* Back */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowOtpScreen(false);
-              }}
-              className="flex items-center justify-center gap-2 w-full text-sm text-neutral-400 hover:text-white transition-colors font-medium"
-            >
-              <ArrowLeft className="h-4 w-4" /> Back to Email
-            </button>
+            {/* Back & Skip */}
+            <div className="space-y-3 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowOtpScreen(false);
+                }}
+                className="flex items-center justify-center gap-2 w-full text-sm text-neutral-400 hover:text-white transition-colors font-medium"
+              >
+                <ArrowLeft className="h-4 w-4" /> Back to Email
+              </button>
+              <button
+                type="button"
+                onClick={handleSkipSignIn}
+                className="flex items-center justify-center gap-2 w-full h-10 rounded-xl border border-white/10 bg-white/[0.04] hover:bg-white/[0.08] text-xs font-semibold text-neutral-300 hover:text-white transition-all"
+              >
+                <Zap className="h-3.5 w-3.5 text-[#ff6c37]" /> Skip Sign In (Continue as Guest)
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -435,6 +449,30 @@ const Auth = () => {
               )}
             </button>
           </form>
+
+          {/* Skip Sign In (Fast Guest Access) */}
+          <div className="relative my-5">
+            <div className="absolute inset-0 flex items-center">
+              <span className="w-full border-t border-white/10" />
+            </div>
+            <div className="relative flex justify-center text-[11px] uppercase tracking-widest">
+              <span className="bg-[#040404] px-3 text-neutral-500 font-semibold">or</span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSkipSignIn}
+            className={cn(
+              "w-full h-12 rounded-xl font-semibold text-sm transition-all duration-200 flex items-center justify-center gap-2",
+              "bg-white/[0.05] hover:bg-white/[0.1] text-white border border-white/10 hover:border-white/20",
+              "active:scale-[0.98]"
+            )}
+          >
+            <Zap className="h-4 w-4 text-[#ff6c37]" />
+            Skip Sign In — Continue as Guest
+            <ArrowRight className="h-4 w-4 text-neutral-400" />
+          </button>
 
           {/* Terms */}
           <p className="text-center text-[11px] text-neutral-600 mt-6 leading-relaxed">

@@ -1,25 +1,24 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { PillNavbar } from "./dashboard/PillNavbar";
 import { useAuth } from "@/contexts/AuthContext";
 
 export function GlobalNavbar({ children }: { children: React.ReactNode }) {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, isGuest, skipSignIn } = useAuth();
   const pathname = usePathname();
-  const router = useRouter();
 
-  // Route guard: Redirect unauthenticated users away from features
+  // Seamless guest activation: allow accessing any feature directly without sign-in
   useEffect(() => {
     if (!loading && !user && pathname) {
-      const publicPaths = ['/', '/auth', '/maintenance', '/banned'];
-      // If path is not exactly a public path, and it doesn't start with a public path (like /auth/login), lock it down.
-      if (!publicPaths.some(p => p === '/' ? pathname === '/' : pathname.startsWith(p))) {
-        router.push('/auth');
+      const noAutoGuestPaths = ['/', '/auth', '/maintenance', '/banned'];
+      const isExcluded = noAutoGuestPaths.some(p => p === '/' ? pathname === '/' : pathname.startsWith(p));
+      if (!isExcluded) {
+        skipSignIn({ silent: true });
       }
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, pathname, skipSignIn]);
 
   // Hide floating dock only on auth, admin, banned, and maintenance pages
   const hiddenRoutes = ['/auth', '/banned', '/maintenance', '/admin', '/subadmin', '/ai-tutor', '/interview'];
@@ -31,8 +30,9 @@ export function GlobalNavbar({ children }: { children: React.ReactNode }) {
         <PillNavbar 
           variant={profile?.role === 'mentor' ? 'mentor' : 'student'} 
           avatarUrl={profile?.photo_url || ""} 
-          avatarFallback={user?.email?.[0]?.toUpperCase() || "U"} 
+          avatarFallback={profile?.name?.[0]?.toUpperCase() || user?.email?.[0]?.toUpperCase() || "G"} 
           isAuthenticated={!!user}
+          isGuest={isGuest}
         />
       )}
       <div className={!isHiddenRoute ? "pt-[72px] md:pt-[88px] flex-1 flex flex-col" : "flex-1 flex flex-col"}>

@@ -1,6 +1,6 @@
 "use client";
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import { supabase, GUEST_USER_ID } from "@/lib/supabase";
 import { toast } from "sonner";
 
 export type AuthState =
@@ -8,7 +8,7 @@ export type AuthState =
   | "UNAUTHENTICATED"
   | "AUTHENTICATED_READY";
 
-interface UserProfile {
+export interface UserProfile {
   id: string;
   email: string | null;
   name: string;
@@ -31,8 +31,10 @@ export interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   authState: AuthState;
+  isGuest: boolean;
   isAdmin: boolean;
   isCollegeVerified: boolean;
+  skipSignIn: (options?: { silent?: boolean }) => void;
   sendAuthOtp: (email: string) => Promise<any>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -42,6 +44,53 @@ export interface AuthContextType {
   resendOtp: (email: string) => Promise<void>;
 }
 
+const GUEST_MODE_KEY = "orbit_guest_mode";
+const GUEST_PROFILE_KEY = "orbit_guest_profile";
+
+const GUEST_USER = {
+  id: GUEST_USER_ID,
+  email: "guest@orbit.local",
+  isGuest: true,
+  user_metadata: { full_name: "Guest Scholar" },
+};
+
+const DEFAULT_GUEST_PROFILE: UserProfile = {
+  id: GUEST_USER_ID,
+  email: "guest@orbit.local",
+  name: "Guest Scholar",
+  photo_url: "https://api.dicebear.com/7.x/bottts/svg?seed=orbit-guest",
+  role: "student",
+  study_streak: 1,
+  xp: 10,
+  course: "btech",
+  earned_badge_ids: [],
+  has_seen_onboarding: true,
+  total_uptime: 0,
+};
+
+const loadGuestProfile = (): UserProfile => {
+  if (typeof window === "undefined") return DEFAULT_GUEST_PROFILE;
+  try {
+    const raw = localStorage.getItem(GUEST_PROFILE_KEY);
+    if (raw) {
+      return { ...DEFAULT_GUEST_PROFILE, ...JSON.parse(raw), id: GUEST_USER_ID };
+    }
+    localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify(DEFAULT_GUEST_PROFILE));
+  } catch (err) {
+    console.error("Failed to read guest profile:", err);
+  }
+  return DEFAULT_GUEST_PROFILE;
+};
+
+const saveGuestProfile = (updated: UserProfile) => {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify(updated));
+  } catch (err) {
+    console.error("Failed to save guest profile:", err);
+  }
+};
+
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -50,6 +99,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [authState, setAuthState] = useState<AuthState>("INITIALIZING");
+  const [isGuest, setIsGuest] = useState(false);
 
   // Helper to build a default profile from an auth user object
   const buildDefaultProfile = (authUser: any): UserProfile => ({
@@ -82,7 +132,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         .maybeSingle();
 
       const timeoutPromise = new Promise<{ data: any }>((resolve) =>
-        setTimeout(() => resolve({ data: null }), 2000)
+        setTimeout(() => resolve({ data: null }), 1500)
       );
 
       const { data: profileData } = await Promise.race([queryPromise, timeoutPromise]);
@@ -97,7 +147,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  // Instant local guest activation (zero network latency)
+  const skipSignIn = useCallback((options?: { silent?: boolean }) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(GUEST_MODE_KEY, "true");
+    }
+    const guestProfile = loadGuestProfile();
+    setUser(GUEST_USER);
+    setSession(null);
+    setProfile(guestProfile);
+    setIsGuest(true);
+    setAuthState("AUTHENTICATED_READY");
+    setLoading(false);
+    if (!options?.silent) {
+      toast.success("Continuing as Guest Scholar");
+    }
+  }, []);
+
   const refreshProfile = async () => {
+    if (typeof window !== "undefined" && localStorage.getItem(GUEST_MODE_KEY) === "true") {
+      skipSignIn({ silent: true });
+      return;
+    }
+
     try {
       const {
         data: { session: currentSession },
@@ -105,6 +177,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (currentSession?.user) {
         setSession(currentSession);
         setUser(currentSession.user);
+        setIsGuest(false);
 
         const profileData = await fetchOrCreateProfile(currentSession.user);
         setProfile(profileData);
@@ -113,6 +186,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setSession(null);
         setUser(null);
         setProfile(null);
+        setIsGuest(false);
         setAuthState("UNAUTHENTICATED");
       }
     } catch (e) {
@@ -124,10 +198,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    // Fast path: if guest mode is already enabled, hydrate synchronously with zero network wait
+    if (typeof window !== "undefined" && localStorage.getItem(GUEST_MODE_KEY) === "true") {
+      skipSignIn({ silent: true });
+      return;
+    }
+
     // Safety fallback timer to prevent infinite loading spinners on slow/hanging networks
     const safetyTimer = setTimeout(() => {
       setLoading(false);
-    }, 2500);
+    }, 1200);
 
     try {
       refreshProfile();
@@ -141,16 +221,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = supabase.auth.onAuthStateChange(async (event: string, currentSession: any) => {
         try {
           if (currentSession) {
+            if (typeof window !== "undefined") {
+              localStorage.removeItem(GUEST_MODE_KEY);
+            }
             setUser(currentSession.user);
             setSession(currentSession);
+            setIsGuest(false);
 
             const profileData = await fetchOrCreateProfile(currentSession.user);
             setProfile(profileData);
             setAuthState("AUTHENTICATED_READY");
+          } else if (typeof window !== "undefined" && localStorage.getItem(GUEST_MODE_KEY) === "true") {
+            // Keep active guest mode intact
+            skipSignIn({ silent: true });
           } else {
             setUser(null);
             setSession(null);
             setProfile(null);
+            setIsGuest(false);
             setAuthState("UNAUTHENTICATED");
           }
         } catch (innerErr) {
@@ -169,7 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       clearTimeout(safetyTimer);
       if (subscription) subscription.unsubscribe();
     };
-  }, []);
+  }, [skipSignIn]);
 
   // ── Send Auth OTP ──────────────────────────────────────────────
   const handleSendAuthOtp = async (email: string) => {
@@ -203,6 +291,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         type: "email",
       });
       if (error) throw error;
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(GUEST_MODE_KEY);
+      }
+      setIsGuest(false);
       toast.success("Email verified! Welcome to Orbit.");
       await refreshProfile();
       return data;
@@ -232,10 +324,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleLogout = async () => {
     setLoading(true);
     try {
-      await supabase.auth.signOut();
+      if (typeof window !== "undefined") {
+        localStorage.removeItem(GUEST_MODE_KEY);
+      }
+      if (!isGuest && session) {
+        await supabase.auth.signOut();
+      }
       setUser(null);
       setSession(null);
       setProfile(null);
+      setIsGuest(false);
       setAuthState("UNAUTHENTICATED");
       toast.success("Logged out successfully");
     } catch (err: any) {
@@ -249,8 +347,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateProfile = async (updates: Partial<UserProfile>) => {
     if (!profile && !user) return;
     const userId = profile?.id || user?.id;
+    const updated = { ...(profile || DEFAULT_GUEST_PROFILE), ...updates, id: userId };
+
+    if (isGuest || userId === GUEST_USER_ID || !session) {
+      saveGuestProfile(updated);
+      setProfile(updated);
+      toast.success("Profile updated locally!");
+      return;
+    }
+
     try {
-      const updated = { ...profile, ...updates, id: userId };
       const { data, error } = await supabase.from("users").upsert(updated).select().single();
       if (error) throw error;
       setProfile(data || updated);
@@ -276,8 +382,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         profile,
         loading,
         authState,
+        isGuest,
         isAdmin: profile?.role === "admin" || profile?.role === "super_admin",
         isCollegeVerified: true,
+        skipSignIn,
         sendAuthOtp: handleSendAuthOtp,
         logout: handleLogout,
         refreshProfile,
